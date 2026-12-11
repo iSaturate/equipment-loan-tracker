@@ -1,30 +1,21 @@
 # Equipment Loan Tracker (Container-Based Cloud API)
 
 **Author:** Calvin (`24/532894/TK/59025`)  
-**Track:** Track B - Containers (Amazon EC2 + Docker + Amazon ECR + Persistent EBS Volume)
+**Track:** Track B - Containers (Amazon EC2 + Docker + Amazon ECR + Persistent EBS Volume)  
+**Environment:** Personal AWS account (free plan), us-east-1. The course Learner Lab denied ec2:RunInstances, so it could not be used.
 
 ## 1. Overview & Use Case
 Campus laboratory equipment (sensors, microcontroller boards, cables, and tools) is often lent informally without centralized tracking. This project provides a containerized REST API deployed on AWS that records equipment loans, lists active and returned loans, updates loan statuses, and deletes records while persisting data across container restarts.
 
 ## 2. Final (As-Built) Architecture
 
-```mermaid
-flowchart LR
-    Dev[Developer PC - Docker Desktop] -->|1. docker build & push| ECR[(Amazon ECR: loan-tracker)]
-    Client[Client - curl / Browser] -->|3. HTTP :80| SG[EC2 Security Group: Port 80 HTTP]
-    subgraph AWS[AWS Cloud - us-east-1 Default VPC Public Subnet]
-        IAM[IAM Role: AmazonEC2ContainerRegistryReadOnly] -.->|Assumes| EC2[Amazon EC2 t3.micro - Amazon Linux 2023]
-        ECR -->|2. docker pull| EC2
-        SG --> EC2
-        EC2 -->|Runs --restart unless-stopped| Container[Docker Container: Flask + Gunicorn :80]
-        Container <-->|Read/Write /data/loans.db| EBS[(EBS Host Volume: /home/ec2-user/loan-data)]
-    end
-```
+![Architecture](docs/architecturefinal.drawio.png)
 
 ### Architecture Design & Trade-Offs
 - **Why Track B (Containers on EC2 + ECR):** Packaging the Flask + Gunicorn service inside a Docker image guarantees identical runtime behavior locally and in the cloud without dependency drift.
 - **Data Persistence Trade-Off:** Instead of keeping records in volatile container memory (which resets on crash/restart) or provisioning a separate managed RDS database (higher cost and setup overhead), SQLite is stored on a host-mounted EBS directory (`/home/ec2-user/loan-data:/data`) with `--restart unless-stopped`. This provides ACID persistence at zero additional database cost.
 - **Security Posture:** No AWS Access Keys or Secret Keys are stored in code, Docker images, or Git. The EC2 instance authenticates to ECR via an attached IAM Instance Profile (`AmazonEC2ContainerRegistryReadOnly`), and inbound traffic is restricted at the Security Group level.
+- **Known Limitations / Trade-Offs:** HTTP only (no TLS), no API authentication, SQLite on a single instance (not horizontally scalable). Data survives container restarts and instance reboots but not instance termination, because the root EBS volume is deleted with the instance. Mitigation for production: separate EBS volume with snapshots, or RDS, plus an ALB with HTTPS.
 
 ## 3. AWS Services Used
 | Service | Purpose |
@@ -33,7 +24,7 @@ flowchart LR
 | **Amazon EC2 (`t3.micro`)** | Virtual server running Amazon Linux 2023 and Docker Engine in the default VPC public subnet. |
 | **Amazon EBS** | Root block storage persisting `/home/ec2-user/loan-data/loans.db` across container restarts. |
 | **AWS IAM (Instance Profile)** | Grants EC2 least-privilege pull access to Amazon ECR without hardcoded credentials. |
-| **Amazon VPC & Security Group** | Network isolation allowing inbound HTTP (port 80) for API traffic and SSH (port 22) for administration. |
+| **Amazon VPC & Security Group** | Network isolation allowing inbound HTTP (port 80) for API traffic and SSH (port 22) restricted to the administrator IP only. |
 
 ## 4. Data Entity (`Loan`)
 | Field | Type | Description |
@@ -63,13 +54,13 @@ flowchart LR
 ```bash
 aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin <ACCOUNT_ID>.dkr.ecr.us-east-1.amazonaws.com
 docker build -t loan-tracker:v1 .
-docker tag loan-tracker:v1 <ACCOUNT_ID>[.dkr.ecr.us-east-1.amazonaws.com/loan-tracker:v1](https://.dkr.ecr.us-east-1.amazonaws.com/loan-tracker:v1)
-docker push <ACCOUNT_ID>[.dkr.ecr.us-east-1.amazonaws.com/loan-tracker:v1](https://.dkr.ecr.us-east-1.amazonaws.com/loan-tracker:v1)
+docker tag loan-tracker:v1 <ACCOUNT_ID>.dkr.ecr.us-east-1.amazonaws.com/loan-tracker:v1
+docker push <ACCOUNT_ID>.dkr.ecr.us-east-1.amazonaws.com/loan-tracker:v1
 ```
 
 ### B. Launch EC2 & Run Container (AWS Cloud)
 1. Create an IAM Role for **EC2** attaching `AmazonEC2ContainerRegistryReadOnly`.
-2. Launch an **Amazon Linux 2023 (`t3.micro`)** EC2 instance in the default VPC public subnet with Auto-assign Public IP enabled, the IAM role attached, and a Security Group allowing inbound **HTTP (80)** and **SSH (22)**.
+2. Launch an **Amazon Linux 2023 (`t3.micro`)** EC2 instance in the default VPC public subnet with Auto-assign Public IP enabled, the IAM role attached, and a Security Group allowing inbound **HTTP (80)** from anywhere and **SSH (22)** from My IP only.
 3. Connect via SSH or EC2 Instance Connect and install Docker:
 ```bash
 sudo dnf update -y && sudo dnf install -y docker
@@ -80,7 +71,7 @@ sudo usermod -aG docker ec2-user
 ```bash
 mkdir -p /home/ec2-user/loan-data
 aws ecr get-login-password --region us-east-1 | sudo docker login --username AWS --password-stdin <ACCOUNT_ID>.dkr.ecr.us-east-1.amazonaws.com
-sudo docker run -d --name loan-tracker --restart unless-stopped -p 80:80 -v /home/ec2-user/loan-data:/data <ACCOUNT_ID>[.dkr.ecr.us-east-1.amazonaws.com/loan-tracker:v1](https://.dkr.ecr.us-east-1.amazonaws.com/loan-tracker:v1)
+sudo docker run -d --name loan-tracker --restart unless-stopped -p 80:80 -v /home/ec2-user/loan-data:/data <ACCOUNT_ID>.dkr.ecr.us-east-1.amazonaws.com/loan-tracker:v1
 ```
 
 ## 7. Testing & Verification Scenarios
