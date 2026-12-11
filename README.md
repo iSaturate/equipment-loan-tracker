@@ -2,7 +2,7 @@
 
 **Author:** Calvin (`24/532894/TK/59025`)  
 **Track:** Track B - Containers (Amazon EC2 + Docker + Amazon ECR + Persistent EBS Volume)  
-**Environment:** Personal AWS account (free plan), ap-southeast-2. The course Learner Lab denied ec2:RunInstances, so it could not be used.
+**Environment:** Personal AWS account (free plan), us-east-1. The course Learner Lab denied ec2:RunInstances, so it could not be used.
 
 ## 1. Overview & Use Case
 Campus laboratory equipment (sensors, microcontroller boards, cables, and tools) is often lent informally without centralized tracking. This project provides a containerized REST API deployed on AWS that records equipment loans, lists active and returned loans, updates loan statuses, and deletes records while persisting data across container restarts.
@@ -49,13 +49,13 @@ Campus laboratory equipment (sensors, microcontroller boards, cables, and tools)
 ## 6. Step-by-Step Deployment Instructions
 
 ### A. Build & Push Image to Amazon ECR (Local PC)
-1. Create a private ECR repository named `loan-tracker` in `ap-southeast-2`.
+1. Create a private ECR repository named `loan-tracker` in `us-east-1`.
 2. Authenticate Docker to ECR, build, tag, and push:
 ```bash
-aws ecr get-login-password --region ap-southeast-2 | docker login --username AWS --password-stdin <ACCOUNT_ID>.dkr.ecr.ap-southeast-2.amazonaws.com
+aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin <ACCOUNT_ID>.dkr.ecr.us-east-1.amazonaws.com
 docker build -t loan-tracker:v1 .
-docker tag loan-tracker:v1 <ACCOUNT_ID>.dkr.ecr.ap-southeast-2.amazonaws.com/loan-tracker:v1
-docker push <ACCOUNT_ID>.dkr.ecr.ap-southeast-2.amazonaws.com/loan-tracker:v1
+docker tag loan-tracker:v1 <ACCOUNT_ID>.dkr.ecr.us-east-1.amazonaws.com/loan-tracker:v1
+docker push <ACCOUNT_ID>.dkr.ecr.us-east-1.amazonaws.com/loan-tracker:v1
 ```
 
 ### B. Launch EC2 & Run Container (AWS Cloud)
@@ -70,8 +70,8 @@ sudo usermod -aG docker ec2-user
 4. Pull and run the container with persistent volume mapping and automatic restart policy:
 ```bash
 mkdir -p /home/ec2-user/loan-data
-aws ecr get-login-password --region ap-southeast-2 | sudo docker login --username AWS --password-stdin <ACCOUNT_ID>.dkr.ecr.ap-southeast-2.amazonaws.com
-sudo docker run -d --name loan-tracker --restart unless-stopped -p 80:80 -v /home/ec2-user/loan-data:/data <ACCOUNT_ID>.dkr.ecr.ap-southeast-2.amazonaws.com/loan-tracker:v1
+aws ecr get-login-password --region us-east-1 | sudo docker login --username AWS --password-stdin <ACCOUNT_ID>.dkr.ecr.us-east-1.amazonaws.com
+sudo docker run -d --name loan-tracker --restart unless-stopped -p 80:80 -v /home/ec2-user/loan-data:/data <ACCOUNT_ID>.dkr.ecr.us-east-1.amazonaws.com/loan-tracker:v1
 ```
 
 ## 7. Testing & Verification Scenarios
@@ -85,3 +85,19 @@ After capturing screenshots and recording the demo video:
 1. Stop and remove the Docker container on EC2 (`sudo docker rm -f loan-tracker`).
 2. In **EC2 Console**, select the instance -> **Instance state** -> **Terminate instance**.
 3. In **Amazon ECR Console**, select the `loan-tracker` repository -> **Delete** (including stored images).
+
+## 9. Testing Evidence & Learner Lab Execution Note
+
+- **Amazon ECR Deployment:** Built and pushed `loan-tracker:v1` to private Amazon ECR (`891377289867.dkr.ecr.us-east-1.amazonaws.com/loan-tracker`) in AWS Academy Learner Lab.
+- **IAM Policy Restriction:** Attempted EC2 provisioning (`us-east-1`), which created Security Group rules but returned `AccessDenied` on `ec2:CreateKeyPair` and `ec2:RunInstances` under the course `voclabs` IAM role.
+- **Runtime Verification:** Verified CRUD (`201`/`200`), input validation (`400`/`404`), SQLite volume persistence (`docker restart` retaining `/data/loans.db`), security (`AKIA` scan + blocked port `8080`), and automatic crash recovery (`SIGKILL` auto-restart) on `loan-tracker:v1`.
+
+### Screenshots
+![Amazon ECR](evidence/01-amazon-ecr.png)
+![EC2 IAM Restriction](evidence/02-ec2-iam-denied.png)
+![CRUD Create and Read](evidence/03-crud-create-read.png)
+![Input Validation](evidence/04-input-validation.png)
+![CRUD Update and Delete](evidence/05-crud-update-delete.png)
+![Data Persistence](evidence/06-data-persistence.png)
+![Security Verification](evidence/07-security-verification.png)
+![Crash Recovery](evidence/08-crash-recovery.png)
