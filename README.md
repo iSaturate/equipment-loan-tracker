@@ -2,7 +2,7 @@
 
 **Author:** Calvin (`24/532894/TK/59025`)  
 **Track:** Track B - Containers (Amazon EC2 + Docker + Amazon ECR + Persistent EBS Volume)  
-**Environment:** Personal AWS account (free plan), us-east-1. The course Learner Lab denied ec2:RunInstances, so it could not be used.
+**Environment:** Personal AWS account (free plan), ap-southeast-2. The course Learner Lab denied ec2:RunInstances, so it could not be used.
 
 ## 1. Overview & Use Case
 Campus laboratory equipment (sensors, microcontroller boards, cables, and tools) is often lent informally without centralized tracking. This project provides a containerized REST API deployed on AWS that records equipment loans, lists active and returned loans, updates loan statuses, and deletes records while persisting data across container restarts.
@@ -49,13 +49,13 @@ Campus laboratory equipment (sensors, microcontroller boards, cables, and tools)
 ## 6. Step-by-Step Deployment Instructions
 
 ### A. Build & Push Image to Amazon ECR (Local PC)
-1. Create a private ECR repository named `loan-tracker` in `us-east-1`.
+1. Create a private ECR repository named `loan-tracker` in `ap-southeast-2`.
 2. Authenticate Docker to ECR, build, tag, and push:
 ```bash
-aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin <ACCOUNT_ID>.dkr.ecr.us-east-1.amazonaws.com
+aws ecr get-login-password --region ap-southeast-2 | docker login --username AWS --password-stdin <ACCOUNT_ID>.dkr.ecr.ap-southeast-2.amazonaws.com
 docker build -t loan-tracker:v1 .
-docker tag loan-tracker:v1 <ACCOUNT_ID>.dkr.ecr.us-east-1.amazonaws.com/loan-tracker:v1
-docker push <ACCOUNT_ID>.dkr.ecr.us-east-1.amazonaws.com/loan-tracker:v1
+docker tag loan-tracker:v1 <ACCOUNT_ID>.dkr.ecr.ap-southeast-2.amazonaws.com/loan-tracker:v1
+docker push <ACCOUNT_ID>.dkr.ecr.ap-southeast-2.amazonaws.com/loan-tracker:v1
 ```
 
 ### B. Launch EC2 & Run Container (AWS Cloud)
@@ -70,8 +70,8 @@ sudo usermod -aG docker ec2-user
 4. Pull and run the container with persistent volume mapping and automatic restart policy:
 ```bash
 mkdir -p /home/ec2-user/loan-data
-aws ecr get-login-password --region us-east-1 | sudo docker login --username AWS --password-stdin <ACCOUNT_ID>.dkr.ecr.us-east-1.amazonaws.com
-sudo docker run -d --name loan-tracker --restart unless-stopped -p 80:80 -v /home/ec2-user/loan-data:/data <ACCOUNT_ID>.dkr.ecr.us-east-1.amazonaws.com/loan-tracker:v1
+aws ecr get-login-password --region ap-southeast-2 | sudo docker login --username AWS --password-stdin <ACCOUNT_ID>.dkr.ecr.ap-southeast-2.amazonaws.com
+sudo docker run -d --name loan-tracker --restart unless-stopped -p 80:80 -v /home/ec2-user/loan-data:/data <ACCOUNT_ID>.dkr.ecr.ap-southeast-2.amazonaws.com/loan-tracker:v1
 ```
 
 ## 7. Testing & Verification Scenarios
